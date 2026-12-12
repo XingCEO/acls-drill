@@ -1,0 +1,4 @@
+# 不公開：協會原版 PDF、題庫原稿
+*.pdf
+ACLS題庫.md
+.DS_Store
