@@ -75,6 +75,22 @@ test('一路答對：間隔 1、3、7、16、35 天，等級最高 5', () => {
   assert.equal(C.status(r), 'mastered');
 });
 
+test('星星：答對一次一顆、最多 5 顆、答錯歸零、猜對不加', () => {
+  let r;
+  const seen = [];
+  for (let i = 0; i < 7; i++) {
+    r = C.applyAnswer(r, true, false, T0 + i * DAY).record;
+    seen.push(C.stars(r));
+  }
+  assert.deepEqual(seen, [1, 2, 3, 4, 5, 5, 5]);
+  assert.equal(C.stars(C.applyAnswer(r, true, true, T0 + 8 * DAY).record), 5);
+  r = C.applyAnswer(r, false, false, T0 + 9 * DAY).record;
+  assert.equal(C.stars(r), 0);
+  assert.equal(C.stars(C.applyAnswer(r, true, true, T0 + 10 * DAY).record), 0);
+  assert.equal(C.stars(C.applyAnswer(r, true, false, T0 + 10 * DAY).record), 1);
+  assert.equal(C.stars(undefined), 0);
+});
+
 test('收藏狀態不會被作答覆蓋', () => {
   const r = C.applyAnswer({ ...C.blankRecord(), star: true }, false, false, T0).record;
   assert.equal(r.star, true);

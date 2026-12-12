@@ -66,6 +66,12 @@
     return { record: r, events };
   }
 
+  // 星星：有把握地答對一次一顆，最多 5 顆；答錯歸零；猜對不加（就是連對次數，上限 5）
+  const MAX_STARS = 5;
+  function stars(r) {
+    return r ? Math.min(MAX_STARS, r.s || 0) : 0;
+  }
+
   function isDue(r, now) {
     return !!r && r.n > 0 && r.due <= now;
   }
@@ -178,7 +184,7 @@
 
   return {
     MIN, HOUR, DAY, INTERVALS, MAX_LEVEL, MASTER_LEVEL, GRADUATE_STREAK, WRONG_RETRY, RELEARN_WINDOW,
-    blankRecord, applyAnswer, isDue, status, shuffle, optionOrder, buildReviewQueue,
+    MAX_STARS, stars, blankRecord, applyAnswer, isDue, status, shuffle, optionOrder, buildReviewQueue,
     stratifiedSample, requeuePosition, dayKey, dayStreak, mulberry32,
   };
 });

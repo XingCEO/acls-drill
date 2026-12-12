@@ -16,6 +16,8 @@
   --wrong: #c3262f;
   --wrong-bg: #fcebec;
   --unsure: #a3660b;
+  --star: #e2a300;
+  --star-off: #ecdcd8;
   --unsure-bg: #fbf0dc;
   --focus: #2457c5;
   --seg-mastered: #1e2a47;
@@ -52,6 +54,8 @@
     --wrong: #ff6b73;
     --wrong-bg: rgba(255, 107, 115, 0.12);
     --unsure: #f2b84b;
+    --star: #f5c33b;
+    --star-off: #313a55;
     --unsure-bg: rgba(242, 184, 75, 0.12);
     --focus: #8fb0ff;
     --seg-mastered: #e8ebf4;
@@ -182,7 +186,39 @@ section + section, .cols, .vitals { margin-top: 36px; }
 .today-line b { color: var(--ink); font-family: var(--readout); font-size: 1.35em; font-weight: 600; padding: 0 1px; }
 .today-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; align-items: center; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 18px; font-size: var(--fs-xs); color: var(--ink-2); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 18px; font-size: var(--fs-xs); color: var(--ink-2); }
+
+.overall { display: flex; align-items: center; gap: 20px; }
+.ov-num { font-family: var(--readout); font-size: 4.25rem; font-weight: 700; line-height: 0.9; font-variant-numeric: tabular-nums; }
+.ov-num small { font-size: 0.42em; font-weight: 600; color: var(--ink-2); margin-left: 2px; }
+.ov-text h2 { font-size: var(--fs-lg); margin-bottom: 2px; }
+.ov-text p { color: var(--ink-2); font-size: var(--fs-sm); max-width: 36em; }
+.ch-star { color: var(--star); }
+
+.chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.chapter {
+  padding: 14px 16px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chapter.done { border-color: var(--star); box-shadow: inset 0 0 0 1px var(--star); }
+.ch-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.ch-name { font-weight: 700; line-height: 1.4; }
+.ch-pct { font-family: var(--readout); font-size: 1.75rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.ch-pct small { font-size: 0.55em; color: var(--ink-3); font-weight: 600; }
+.ch-bar { height: 8px; border-radius: 4px; background: var(--star-off); overflow: hidden; }
+.ch-bar i { display: block; height: 100%; background: var(--star); border-radius: 4px; }
+.ch-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.ch-meta { font-size: var(--fs-xs); color: var(--ink-2); }
+.ch-wrong { color: var(--wrong); }
+.ch-btns { display: flex; gap: 6px; margin-left: auto; }
+.ch-btns .btn { min-height: 38px; padding: 4px 14px; }
+.others { display: grid; grid-template-columns: 1fr 300px; gap: 24px 40px; align-items: start; }
+.others .exam-entry { margin-top: 0; }
 .lg::before { content: ""; display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--trace); vertical-align: middle; margin-right: 6px; }
 .lg-unsure::before { border-color: var(--unsure); }
 .lg-wrong::before { border-top-style: dotted; border-top-width: 3px; border-color: var(--wrong); }
@@ -241,7 +277,7 @@ section + section, .cols, .vitals { margin-top: 36px; }
 /* 依答錯次數：一列三個門檻 */
 .row-tiers { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 6px; }
 .row-tiers .row-main { flex: 1 1 14em; }
-.tiers { display: flex; gap: 6px; }
+.tiers { display: flex; flex-wrap: wrap; gap: 6px; }
 .tier {
   display: flex;
   flex-direction: column;
@@ -344,18 +380,29 @@ section + section, .cols, .vitals { margin-top: 36px; }
 .bar-title { text-align: center; display: flex; flex-direction: column; line-height: 1.35; font-weight: 600; }
 .bar-count { font-weight: 400; font-size: var(--fs-xs); color: var(--ink-2); }
 
-.star {
+.bookmark {
+  display: inline-grid;
+  place-items: center;
   width: 44px;
   height: 44px;
   border-radius: 50%;
   border: 1px solid var(--rule-strong);
   background: var(--surface);
-  font-size: 1.3rem;
-  line-height: 1;
   cursor: pointer;
   color: var(--ink-3);
 }
-.star[aria-pressed="true"] { color: var(--unsure); border-color: var(--unsure); }
+.bookmark path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.bookmark[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.bookmark[aria-pressed="true"] path { fill: currentColor; }
+
+/* 每題的星星 */
+.stars { color: var(--star); letter-spacing: 0.06em; white-space: nowrap; font-size: 1em; }
+.stars-off { color: var(--star-off); }
+.q-meta .stars { font-size: 1.05rem; line-height: 1.2; }
+.fb-stars { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: var(--fs-sm); color: var(--ink-2); }
+.fb-stars .stars { font-size: 1.2rem; }
+.li-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 2px; font-weight: 400; }
+.li-tags .stars { font-size: var(--fs-sm); }
 
 .live { border: 1px solid var(--rule); }
 
@@ -549,7 +596,7 @@ section + section, .cols, .vitals { margin-top: 36px; }
 .badge { flex-shrink: 0; font-size: var(--fs-xs); padding: 1px 8px; border-radius: 999px; border: 1px solid var(--rule-strong); color: var(--ink-2); font-weight: 400; white-space: nowrap; }
 .b-wrong { color: var(--wrong); border-color: var(--wrong); }
 .b-mastered { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.b-star { color: var(--unsure); border-color: var(--unsure); }
+.b-star { color: var(--ink); border-color: var(--ink); }
 
 /* ---------- 題庫瀏覽 ---------- */
 
@@ -618,6 +665,7 @@ label.field { cursor: pointer; }
 /* ---------- 窄螢幕 ---------- */
 
 @media (max-width: 820px) {
+  .others { grid-template-columns: 1fr; }
   .cols { grid-template-columns: 1fr; gap: 36px; }
   .cols section + section { margin-top: 0; }
 }
@@ -629,6 +677,22 @@ label.field { cursor: pointer; }
   .today-body { padding: 18px 16px 20px; }
   .btn.big { width: 100%; }
   .vitals { grid-template-columns: repeat(2, 1fr); }
+  .ov-num { font-size: 3rem; }
+  .overall { gap: 14px; }
+  .chapters { grid-template-columns: 1fr; }
+  /* 手機首頁：讓章節盡量出現在第一個畫面 */
+  .masthead { flex-wrap: nowrap; align-items: center; margin-bottom: 14px; }
+  .brand h1 { font-size: 2rem; }
+  .brand p { display: none; }
+  .topnav { gap: 14px; font-size: var(--fs-xs); }
+  .today .strip { height: 60px; }
+  .today-body { padding: 14px 16px 16px; }
+  .today .today-actions { flex-wrap: nowrap; margin-top: 12px; gap: 8px; }
+  .today .btn.big { width: auto; flex: 1 1 0; font-size: var(--fs-md); min-height: 48px; padding: 8px 10px; }
+  .today .legend { display: none; }
+  .ov-text h2 { font-size: var(--fs-md); }
+  .ov-text p { font-size: var(--fs-xs); }
+  section + section { margin-top: 28px; }
   .vital:nth-child(3) { border-left: 0; }
   .vital:nth-child(n + 3) { border-top: 1px solid var(--rule); }
   .q-stem { font-size: var(--fs-lg); }
