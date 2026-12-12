@@ -377,6 +377,7 @@ section + section, .cols, .vitals { margin-top: 36px; }
   margin-bottom: 12px;
 }
 .bar-top > :last-child { justify-self: end; }
+.end-btn { justify-self: start; white-space: nowrap; }
 .bar-title { text-align: center; display: flex; flex-direction: column; line-height: 1.35; font-weight: 600; }
 .bar-count { font-weight: 400; font-size: var(--fs-xs); color: var(--ink-2); }
 

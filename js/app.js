@@ -17,11 +17,9 @@
   const LETTERS = 'ABCDEFGH';
   const STORE_KEY = 'acls-drill:v1';
   const LOG_CAP = 20000;
-  const REQUEUE_GAP = 3;
-  const REQUEUE_MAX = 3;
   const AUTO_NEXT_MS = 1100;
 
-  const DEFAULTS = { sessionSize: 20, shuffle: true, requeue: true, autoNext: false, examSize: 50, examMinutes: 60, passPct: 84, graduate: 2 };
+  const DEFAULTS = { sessionSize: 20, shuffle: true, autoNext: false, examSize: 50, examMinutes: 60, passPct: 84 };
 
   /* ---------- 儲存 ---------- */
 
@@ -53,7 +51,6 @@
   let store = loadStore();
   let storageOk = true;
   const settings = () => store.settings;
-  const graduateText = () => (settings().graduate === 1 ? '答對 1 次就移出' : `連續答對 ${settings().graduate} 次才移出`);
 
   function save() {
     try {
@@ -68,7 +65,7 @@
   function record(id, ok, unsure) {
     const now = Date.now();
     const prev = store.q[id];
-    const { record: next, events } = C.applyAnswer(prev, ok, unsure, now, settings().graduate);
+    const { record: next, events } = C.applyAnswer(prev, ok, unsure, now);
     store.q[id] = next;
     store.log.push([now, id, ok ? 1 : 0, unsure ? 1 : 0]);
     if (store.log.length > LOG_CAP) store.log.splice(0, store.log.length - LOG_CAP);
@@ -114,7 +111,6 @@
       if (r && r.star) out.star++;
       if (!r || !r.n) { out.fresh++; continue; }
       if (C.isDue(r, now)) out.due++;
-      if (r.wb) out.wrong++;
       if (r.un) out.unsure++;
       if (r.w >= 2) out.often++;
       if (r.lv >= C.MASTER_LEVEL) out.mastered++;
@@ -123,14 +119,13 @@
   }
 
   function catStars(catId) {
-    const t = { stars: 0, full: 0, wrong: 0 };
+    const t = { stars: 0, full: 0 };
     for (const q of QUESTIONS) {
       if (q.cat !== catId) continue;
       const r = store.q[q.id];
       const st = C.stars(r);
       t.stars += st;
       if (st === C.MAX_STARS) t.full++;
-      if (r && r.wb) t.wrong++;
     }
     return t;
   }
@@ -285,9 +280,15 @@
     const reviewN = Math.min(s.sessionSize, k.due + k.fresh);
     const maxStars = TOTAL * C.MAX_STARS;
 
-    const resume = session && !session.done && !session.submitted && !session.finished
-      ? `<button class="btn ghost" data-action="resume">繼續剛才的${esc(session.title)}（第 ${session.pos + 1} 題）</button>`
-      : '';
+    let resume = '';
+    if (session && session.kind === 'practice' && session.done) {
+      const w = [...session.first.values()].filter((ok) => !ok).length;
+      resume = `<button class="btn ghost" data-action="resume">回到剛才那輪的結果${w ? `（錯 ${w} 題）` : ''}</button>`;
+    } else if (session && session.kind === 'exam' && session.submitted) {
+      resume = '<button class="btn ghost" data-action="resume">回到剛才的模擬考結果</button>';
+    } else if (session && !session.done && !session.submitted && !session.finished) {
+      resume = `<button class="btn ghost" data-action="resume">繼續剛才的${esc(session.title)}（第 ${session.pos + 1} 題）</button>`;
+    }
 
     const stats = answeredTotal
       ? `總正確率 ${pct(correctTotal, answeredTotal)}%，今天作答 ${todayAnswers} 題，連續 ${streak} 天。`
@@ -300,7 +301,7 @@
         <div class="ch-head"><span class="ch-name">${esc(c.name)}</span><span class="ch-pct">${p}<small>%</small></span></div>
         <div class="ch-bar" aria-hidden="true"><i style="width:${p}%"></i></div>
         <div class="ch-foot">
-          <span class="ch-meta"><span class="ch-star">★</span> ${t.stars}／${c.count * C.MAX_STARS}　滿星 ${t.full}／${c.count} 題${t.wrong ? `　<span class="ch-wrong">錯題 ${t.wrong}</span>` : ''}</span>
+          <span class="ch-meta"><span class="ch-star">★</span> ${t.stars}／${c.count * C.MAX_STARS}　滿星 ${t.full}／${c.count} 題</span>
           <span class="ch-btns">
             <button class="btn ghost small" data-action="flash-cat" data-cat="${c.id}" aria-label="背題：${esc(c.name)}">背題</button>
             <button class="btn primary small" data-action="start" data-mode="cat" data-cat="${c.id}" aria-label="作答：${esc(c.name)}">作答</button>
@@ -325,7 +326,6 @@
 
     const others = [
       row('data-action="flash"', '背題模式', '全部 120 題直接看答案和詳解，照章節順序，不記入作答紀錄', TOTAL),
-      row('data-action="start" data-mode="unfull"', '還沒滿星的題', '星星不到 5 顆的題目全部打散刷一輪', k.unfull, !k.unfull),
       tierRow,
       row('data-action="start" data-mode="review"', '今日複習', `間隔複習：到期 ${k.due} 題，不夠補新題，一輪 ${s.sessionSize} 題`, reviewN, !reviewN),
       row('data-action="start" data-mode="unsure"', '沒把握的題', '上次答對但按了「我是猜的」', k.unsure, !k.unsure),
@@ -360,10 +360,10 @@
           </div>
           <div class="today-actions">
             <button class="btn primary big" data-action="start" data-mode="all">狂刷全部 ${TOTAL} 題</button>
-            <button class="btn ghost big" data-action="start" data-mode="wrong" ${k.wrong ? '' : 'disabled'}>只刷錯題（${k.wrong}）</button>
+            <button class="btn ghost big" data-action="start" data-mode="unfull" ${k.unfull ? '' : 'disabled'}>刷還沒滿星的（${k.unfull}）</button>
             ${resume}
           </div>
-          <p class="legend">錯題本：答錯自動加入，${graduateText()}。${answeredTotal ? '<span class="lg lg-ok">高波：答對</span><span class="lg lg-unsure">矮波：猜對</span><span class="lg lg-wrong">亂波：答錯</span>' : ''}</p>
+          ${answeredTotal ? '<p class="legend"><span class="lg lg-ok">高波：答對</span><span class="lg lg-unsure">矮波：猜對</span><span class="lg lg-wrong">亂波：答錯</span></p>' : ''}
         </div>
       </section>
 
@@ -396,8 +396,6 @@
     switch (mode) {
       case 'review': return C.buildReviewQueue(QUESTIONS, store.q, Date.now(), settings().sessionSize);
       case 'all': return C.shuffle(all);
-      case 'wrong': return C.shuffle(all.filter((id) => R(id) && R(id).wb));
-      case 'often': return C.shuffle(all.filter((id) => R(id) && R(id).w >= 2));
       case 'starsN': return C.shuffle(all.filter((id) => C.stars(R(id)) === n));
       case 'unfull': return C.shuffle(all.filter((id) => C.stars(R(id)) < C.MAX_STARS));
       case 'unsure': return C.shuffle(all.filter((id) => R(id) && R(id).un));
@@ -432,6 +430,7 @@
       cur: null,
       animate: false,
       done: false,
+      rest: opts.rest || null, // 原本那輪提早結束時剩下的題目：{ ids, title }
     };
     prepareCurrent();
     go('quiz');
@@ -439,7 +438,7 @@
 
   function prepareCurrent() {
     const id = session.queue[session.pos];
-    session.cur = { id, order: C.optionOrder(QMAP.get(id), settings().shuffle), chosen: null, ok: null, unsure: false, prev: undefined, events: null, requeuedIn: 0, beat: -1 };
+    session.cur = { id, order: C.optionOrder(QMAP.get(id), settings().shuffle), chosen: null, ok: null, unsure: false, prev: undefined, events: null, beat: -1 };
   }
 
   function choose(displayIdx) {
@@ -455,15 +454,6 @@
     if (!s.first.has(cur.id)) s.first.set(cur.id, cur.ok);
     s.beats.push(beatOf(cur.ok, cur.unsure, cur.id * 7 + s.beats.length));
     cur.beat = s.beats.length - 1;
-    if (!cur.ok && settings().requeue) {
-      const n = (s.tries.get(cur.id) || 0) + 1;
-      s.tries.set(cur.id, n);
-      if (n <= REQUEUE_MAX) {
-        const at = C.requeuePosition(s.pos, s.queue.length, REQUEUE_GAP);
-        s.queue.splice(at, 0, cur.id);
-        cur.requeuedIn = at - s.pos;
-      }
-    }
     s.animate = true;
     render();
     s.animate = false;
@@ -566,7 +556,7 @@
     return `
       <div class="quiz">
         <header class="bar-top">
-          <button class="link" data-action="end">結束這輪</button>
+          <button class="btn ghost small end-btn" data-action="end">提早結束</button>
           <p class="bar-title"><span>${esc(s.title)}</span><span class="bar-count">第 ${s.pos + 1} 題，還有 ${remaining} 題</span></p>
           <button class="bookmark" data-action="star" aria-pressed="${starred}" aria-label="收藏這題" title="收藏（S）">${BOOKMARK}</button>
         </header>
@@ -591,7 +581,6 @@
   function feedbackHTML(q, cur) {
     const correctDi = cur.order.indexOf(q.ans);
     const r = store.q[cur.id];
-    const ev = cur.events || {};
     let head;
     let tone;
     if (!cur.ok) { head = `答錯了，正確答案是 ${LETTERS[correctDi]}`; tone = 'wrong'; }
@@ -599,10 +588,6 @@
     else { head = '答對了'; tone = 'ok'; }
 
     const notes = [];
-    if (ev.addedToWrongBook) notes.push('已加入錯題本。');
-    else if (ev.graduated) notes.push(settings().graduate === 1 ? '已移出錯題本。' : `連續答對 ${settings().graduate} 次，已移出錯題本。`);
-    else if (ev.remaining != null) notes.push(cur.ok && cur.unsure ? `還在錯題本：猜對不算連對，再有把握地答對 ${ev.remaining} 次才會移出。` : `還在錯題本：再連續答對 ${ev.remaining} 次就移出。`);
-    if (cur.requeuedIn) notes.push(cur.requeuedIn === 1 ? '這題下一題會再考一次。' : `這題過 ${cur.requeuedIn - 1} 題後會再考一次。`);
     if (cur.ok && r) notes.push(`下次複習：${humanDuration(r.due - Date.now())}後。`);
 
     const sBefore = C.stars(cur.prev);
@@ -631,7 +616,8 @@
         ${q.img ? `<figure class="q-fig ecg"><img src="${esc(q.img)}" alt="題目心律圖"></figure>` : ''}
         <p class="li-ans">正確答案：${esc(q.opts[q.ans])}</p>${paras(q.exp)}</details></li>`;
     }).join('');
-    const unfinished = s.origin.filter((id) => !s.first.has(id)).length;
+    const restIds = s.origin.filter((id) => !s.first.has(id));
+    const unfinished = restIds.length;
     const gained = s.origin.reduce((a, id) => a + C.stars(store.q[id]), 0) - s.startStars;
     return `
       <div class="result">
@@ -643,17 +629,28 @@
         <div class="strip ecg">${stripSVG(s.beats, { label: `這一輪 ${s.beats.length} 次作答的節律`, fit: true })}</div>
         <section class="result-sum">
           <p class="big-line">第一次就答對 <b>${right}</b>／${answered} 題（${pct(right, answered)}%）</p>
-          <p class="sub-line">這輪星星 ${gained >= 0 ? `+${gained}` : gained} 顆。${wrongIds.length ? `答錯的 ${wrongIds.length} 題已放進錯題本。` : '這一輪沒有答錯。'}${unfinished ? `還有 ${unfinished} 題沒做到。` : ''}</p>
+          <p class="sub-line">${unfinished ? `提早結束，還有 ${unfinished} 題沒做。` : ''}這輪星星 ${gained >= 0 ? `+${gained}` : gained} 顆，${wrongIds.length ? `答錯 ${wrongIds.length} 題。` : '沒有答錯。'}</p>
           <div class="today-actions">
             ${wrongIds.length ? `<button class="btn primary" data-action="review-wrong">複習這輪錯題（${wrongIds.length} 題）</button>
             <button class="btn ghost" data-action="retry-wrong">錯題再做一次</button>` : ''}
-            <button class="btn ${wrongIds.length ? 'ghost' : 'primary'}" data-action="again">${s.mode === 'review' ? '再排一輪今日複習' : '整輪再做一次'}</button>
+            ${unfinished ? `<button class="btn ${wrongIds.length ? 'ghost' : 'primary'}" data-action="continue-rest">繼續剩下的 ${unfinished} 題</button>`
+              : s.rest ? `<button class="btn ${wrongIds.length ? 'ghost' : 'primary'}" data-action="continue-rest">回去做${esc(s.rest.title)}剩下的 ${s.rest.ids.length} 題</button>` : ''}
+            <button class="btn ${wrongIds.length || unfinished ? 'ghost' : 'primary'}" data-action="again">${s.mode === 'review' ? '再排一輪今日複習' : '整輪再做一次'}</button>
             <a class="btn ghost" href="#/">回首頁</a>
           </div>
-          ${wrongIds.length ? '<p class="hint">複習錯題會直接顯示答案和詳解，看完可以選擇把剛剛錯的再做一次。</p>' : ''}
+          ${wrongIds.length ? '<p class="hint">錯題只算這一輪，開始新的一輪就會重算。複習錯題會直接顯示答案和詳解，看完可以把剛剛錯的再做一次。</p>' : ''}
         </section>
         ${wrongIds.length ? `<section><h2>這輪答錯的題目</h2><ul class="qlist">${list}</ul></section>` : ''}
       </div>`;
+  }
+
+  function restOf(s) {
+    if (!s) return null;
+    if (s.kind === 'practice') {
+      const ids = s.origin.filter((id) => !s.first.has(id));
+      if (ids.length) return { ids, title: s.title };
+    }
+    return s.rest || null;
   }
 
   /* ---------- 背題模式 ---------- */
@@ -662,7 +659,7 @@
   function startFlash(ids, title, opts = {}) {
     if (!ids.length) { toast('這裡目前沒有題目。'); return; }
     stopTimer();
-    session = { kind: 'flash', title, queue: ids.slice(), pos: 0, finished: false, redoTitle: opts.redoTitle || title.replace(/^背題：/, ''), wrongReview: !!opts.wrongReview };
+    session = { kind: 'flash', title, queue: ids.slice(), pos: 0, finished: false, redoTitle: opts.redoTitle || title.replace(/^背題：/, ''), wrongReview: !!opts.wrongReview, rest: opts.rest || null };
     go('flash');
   }
 
@@ -701,6 +698,7 @@
           <p class="sub-line">${s.wrongReview ? '答案都看過了，接著把剛剛錯的題目實際再做一次，答對才會拿到星星。' : '接著實際作答一次，確認真的記住，答對才會拿到星星。'}</p>
           <div class="today-actions">
             <button class="btn primary" data-action="flash-redo">${redoLabel}</button>
+            ${s.rest ? `<button class="btn ghost" data-action="continue-rest">回去做${esc(s.rest.title)}剩下的 ${s.rest.ids.length} 題</button>` : ''}
             <button class="btn ghost" data-action="flash-again">再看一次</button>
             <a class="btn ghost" href="#/">回首頁</a>
           </div>
@@ -878,7 +876,7 @@
         <div class="strip ecg">${stripSVG(beats, { label: '模擬考作答節律', fit: true })}</div>
         <section class="result-sum">
           <p class="big-line ${pass ? 'pass' : 'fail'}"><b>${res.right}</b>／${res.items.length} 題，${res.pct}%，${pass ? '及格' : '未達及格線'}</p>
-          <p class="sub-line">及格線 ${settings().passPct}%。用時 ${clock(res.usedMs)}${res.timeUp ? '（時間到自動交卷）' : ''}。有作答的題目已記入進度，答錯的進錯題本。</p>
+          <p class="sub-line">及格線 ${settings().passPct}%。用時 ${clock(res.usedMs)}${res.timeUp ? '（時間到自動交卷）' : ''}。有作答的題目已計入星星。</p>
           <div class="today-actions">
             ${wrongIds.length ? `<button class="btn primary" data-action="exam-review-wrong">複習這次錯題（${wrongIds.length} 題）</button>
             <button class="btn ghost" data-action="exam-retry-wrong">錯題再做一次</button>` : ''}
@@ -897,7 +895,7 @@
   /* ---------- 題庫瀏覽 ---------- */
 
   const FILTERS = [
-    ['all', '全部'], ['wrong', '錯題本'], ['often', '常錯'], ['unsure', '沒把握'], ['star', '收藏'], ['new', '沒做過'], ['unfull', '未滿星'], ['full', '滿星'],
+    ['all', '全部'], ['unsure', '沒把握'], ['star', '收藏'], ['new', '沒做過'], ['unfull', '未滿星'], ['full', '滿星'],
   ];
 
   function browseMatches() {
@@ -906,8 +904,6 @@
       const r = store.q[q.id];
       if (browse.cat && q.cat !== browse.cat) return false;
       switch (browse.filter) {
-        case 'wrong': if (!(r && r.wb)) return false; break;
-        case 'often': if (!(r && r.w >= 2)) return false; break;
         case 'unsure': if (!(r && r.un)) return false; break;
         case 'star': if (!(r && r.star)) return false; break;
         case 'new': if (r && r.n) return false; break;
@@ -945,7 +941,7 @@
     const list = browseMatches();
     const items = list.map((q) => {
       const r = store.q[q.id];
-      const badges = (r && r.wb ? '<span class="badge b-wrong">錯題本</span>' : '') + (r && r.star ? '<span class="badge b-star">已收藏</span>' : '');
+      const badges = r && r.star ? '<span class="badge b-star">已收藏</span>' : '';
       const opts = q.opts.map((o, i) => `<li class="${i === q.ans ? 'b-correct' : ''}"><span class="opt-key">${LETTERS[i]}</span>${esc(o)}</li>`).join('');
       const stat = r && r.n ? `答過 ${r.n} 次，對 ${r.c}、錯 ${r.w}。${r.t ? `上次作答 ${new Date(r.t).toLocaleDateString('zh-TW')}。` : ''}` : '還沒作答過。';
       return `<li><details>
@@ -982,8 +978,6 @@
           <h2>練習</h2>
           <div class="field"><span>今日複習每輪題數</span>${sel('sessionSize', [[10, '10 題'], [20, '20 題'], [30, '30 題'], [50, '50 題']])}</div>
           <label class="field"><span>選項順序打亂<small>避免記成「這題選 C」。「以上皆是」這類選項會留在原位。</small></span>${tog('shuffle')}</label>
-          <div class="field"><span>錯題本移出條件<small>考前衝刺可以改成答對 1 次就移出，錯題本清得比較快。</small></span>${sel('graduate', [[1, '答對 1 次'], [2, '連續答對 2 次'], [3, '連續答對 3 次']])}</div>
-          <label class="field"><span>答錯的題目在同一輪再考<small>隔 ${REQUEUE_GAP} 題後再出現，同一題一輪最多重考 ${REQUEUE_MAX} 次。</small></span>${tog('requeue')}</label>
           <label class="field"><span>答對自動下一題<small>答對且沒按「我是猜的」時，約 1 秒後跳下一題，適合狂刷。</small></span>${tog('autoNext')}</label>
         </section>
 
@@ -1009,8 +1003,7 @@
             <li><b>主動回想</b>：先作答再看解答，比反覆讀題更記得住。每題答完立刻看詳解。</li>
             <li><b>星星</b>：每題最多 5 顆。有把握地答對加 1 顆，答錯歸零重算，按了「我是猜的」不加。章節完成度＝拿到的星星÷滿分（題數×5）。</li>
             <li><b>間隔複習</b>：答對的題目依序在 1、3、7、16、35 天後再出現；答錯 10 分鐘後就到期。「今日複習」先排到期最久的題目，不足再補新題。</li>
-            <li><b>同輪重考</b>：答錯的題目過 ${REQUEUE_GAP} 題後再考一次，直到答對。答錯後 6 小時內答對只算短期記憶，不會升級。</li>
-            <li><b>錯題本</b>：答錯自動加入，${graduateText()}（猜對不算）。</li>
+            <li><b>錯題只算當輪</b>：一輪做完（或提早結束）可以複習這輪的錯題、把錯題再做一次；開始新的一輪就重新計算，不會累積。長期的弱點看星星：答錯會歸零。</li>
             <li><b>背題模式</b>：不作答直接看答案和詳解，適合考前快速翻過一遍；不記入作答紀錄。</li>
             <li><b>我是猜的</b>：猜對不算會。標了之後不升級、不算連對，明天再考。</li>
             <li><b>交錯練習</b>：各分類打散混著考，選項順序也打亂，逼自己真的看懂題目。</li>
@@ -1020,7 +1013,7 @@
 
         <section class="danger-zone">
           <h2>清除紀錄</h2>
-          <p class="hint">刪掉這個瀏覽器裡所有作答紀錄、錯題本和收藏，設定會保留。建議先匯出備份。</p>
+          <p class="hint">刪掉這個瀏覽器裡所有作答紀錄、星星和收藏，設定會保留。建議先匯出備份。</p>
           <button class="btn danger" data-action="reset">清除所有作答紀錄</button>
         </section>
       </div>`;
@@ -1063,7 +1056,16 @@
 
   const actions = {
     start: (el) => startPractice(el.dataset.mode, { cat: el.dataset.cat, n: Number(el.dataset.n) || 0 }),
-    resume: () => go(session.kind === 'exam' ? 'exam' : session.kind === 'flash' ? 'flash' : 'quiz'),
+    resume: () => {
+      if (session.kind === 'exam') go(session.submitted ? 'exam-result' : 'exam');
+      else if (session.kind === 'flash') go('flash');
+      else go(session.done ? 'result' : 'quiz');
+    },
+    'continue-rest': () => {
+      const r = restOf(session);
+      if (!r) return;
+      startPractice('custom', { ids: r.ids, title: `${r.title.replace(/：剩下的題目$/, '')}：剩下的題目` });
+    },
     choose: (el) => choose(Number(el.dataset.i)),
     unsure: () => toggleUnsure(),
     next: () => next(),
@@ -1076,7 +1078,7 @@
     },
     'retry-wrong': () => {
       const ids = [...session.first.entries()].filter(([, ok]) => !ok).map(([id]) => id);
-      startPractice('custom', { ids: C.shuffle(ids), title: '這輪答錯的題' });
+      startPractice('custom', { ids: C.shuffle(ids), title: '這輪答錯的題', rest: restOf(session) });
     },
     again: () => {
       const s = session;
@@ -1118,7 +1120,7 @@
     },
     'flash-redo': () => {
       const s = session;
-      startPractice('custom', { ids: C.shuffle(s.queue), title: s.wrongReview ? '剛剛錯的再做一次' : s.redoTitle });
+      startPractice('custom', { ids: C.shuffle(s.queue), title: s.wrongReview ? '剛剛錯的再做一次' : s.redoTitle, rest: s.rest });
     },
     'flash-again': () => {
       session.finished = false;
@@ -1128,7 +1130,7 @@
     },
     'review-wrong': () => {
       const ids = [...session.first.entries()].filter(([, ok]) => !ok).map(([id]) => id);
-      startFlash(ids, '複習這輪錯題', { wrongReview: true });
+      startFlash(ids, '複習這輪錯題', { wrongReview: true, rest: restOf(session) });
     },
     'exam-review-wrong': () => {
       const ids = session.result.items.filter((x) => !x.ok).map((x) => x.id);
@@ -1146,7 +1148,7 @@
     'browse-drill': () => startPractice('custom', { ids: C.shuffle(browseMatches().map((q) => q.id)), title: '題庫篩選' }),
     export: () => exportData(),
     reset: () => {
-      if (!confirm('確定清除所有作答紀錄、錯題本和收藏？這個動作無法復原。')) return;
+      if (!confirm('確定清除所有作答紀錄、星星和收藏？這個動作無法復原。')) return;
       store = normalizeStore({ settings: store.settings });
       session = null;
       save();
@@ -1176,11 +1178,6 @@
       store.settings[key] = val;
       save();
       if (key === 'passPct') el.value = val;
-      if (key === 'graduate') {
-        render(); // 更新下方排題規則的說明
-        const again = document.querySelector('[data-setting="graduate"]');
-        if (again) again.focus({ preventScroll: true });
-      }
       toast('設定已儲存。');
       return;
     }
